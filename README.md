@@ -12,7 +12,7 @@ Our initial implementation and demo will use two ESP32s, with the software desig
 
 ## Requirements Specification
 
-See [requirements-spec.pdf](requirements-spec.pdf).
+See [cs60_final_requirements_spec.pdf](cs60_final_requirements_spec.pdf).
 
 ## Tech
 
