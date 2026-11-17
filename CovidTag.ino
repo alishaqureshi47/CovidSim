@@ -1,6 +1,8 @@
 #include <WiFi.h>                             
 #include <esp_now.h>                         
-#include <esp_wifi.h>                        
+#include <esp_wifi.h>
+#include "protocol.h"
+#include "game_logic.h"
 
 const int LED_PIN = 13;        //LED on ESP32
 const int BUTTON_PIN = 0;         // BOOT button for during play, instantly infects player (for testing)
