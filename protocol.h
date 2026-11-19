@@ -4,13 +4,13 @@
 const uint8_t MSG_MAGIC = 0xC7;               
 
 enum MsgType : uint8_t {                     
-  MSG_HELLO = 1,        // Broadcast device identity and discover players.
-  MSG_START = 3,        // Announce player roles and begin a round.
-  MSG_BEACON = 4,       // Periodically announce presence and support RSSI measurements.
-  MSG_STATUS = 5,       // Communicate infection status and game-state information.
-  MSG_INFECTED = 6,     // Notify other players of a new infectio
-  MSG_END = 7,          // Announce the end of a round and its result.
-  MSG_ACK = 8           // Confirm receipt of important messages.
+  MSG_HELLO = 1, // broadcast identity while not in a game (also signals a reboot)
+  MSG_START = 3,        // Announce player roles and begin a round
+  MSG_BEACON = 4,       // Periodically announce presence and support RSSI measurements
+  MSG_STATUS = 5,      // game state sent to a board that rebooted mid-round
+  MSG_INFECTED = 6,     // healthy player announces they got infected
+  MSG_END = 7,          // Announce the end of a round and its result
+  MSG_ACK = 8           // Confirm receipt of important messages
 };                                  
 
 enum PlayerStatus : uint8_t {                
