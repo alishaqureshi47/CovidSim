@@ -4,7 +4,7 @@
 
 const int RSSI_CLOSE = -40;
 const int RSSI_MEDIUM = -68;
-const int RATE_CLOSE = 5;
+const int RATE_CLOSE = 10;
 const int RATE_MEDIUM = 0;
 const float INFECTION_THRESHOLD = 100.0f;
 const int RSSI_HISTORY = 5; //median over last 5 packets

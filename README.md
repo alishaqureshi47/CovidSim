@@ -44,7 +44,7 @@ During play, wear the board on your head. Pressing BOOT on the healthy player's 
 ## Gameplay
 
 - Patient Zero gets a 10 second head start, then the round lasts 120 seconds.
-- Exposure only counts when the boards are nearly touching (RSSI ≥ -40 dBm), at 5 points per second.
+- Exposure only counts when the boards are nearly touching (RSSI ≥ -40 dBm), at 10 points per second.
 - The round ends when the healthy player reaches 100 points (Patient Zero wins) or the timer runs out (the healthy player wins).
 - If a board goes silent for 10 seconds, the game pauses. It resumes when the board comes back, or ends with no winner after 30 more seconds. A board that reboots mid-round gets the game state back from the other board.
 
@@ -90,7 +90,7 @@ These test the exposure thresholds, RSSI median smoothing, timeouts, ACK/retry w
 | Test | What we did | What the Serial Monitor shows |
 |---|---|---|
 | Device discovery | Power on both boards | `found the other player`, `I'm the coordinator` on the lower-MAC board |
-| Exposure and infection | Hold the boards together after `GO!` | `exposure=` goes up about 5 per second, then `I've been INFECTED` |
+| Exposure and infection | Hold the boards together after `GO!` | `exposure=` goes up about 10 per second, then `I've been INFECTED` |
 | Game termination | Let a round end each way | `GAME OVER: infected...` or `GAME OVER: time's up...`, then the next round with roles switched |
 | Packet loss | Move far apart during play | `resends=` counts retransmissions, game keeps going |
 | Disconnection | Move out of range for 10+ seconds | `game PAUSED` |

@@ -75,8 +75,8 @@ void testPeerTracking() {
 }
 
 void testExposure() {
-  check(rateForRssi(-35) == 5, "strong signal gives 5 points/sec");
-  check(rateForRssi(-40) == 5, "-40 dBm still counts as close");
+  check(rateForRssi(-35) == 10, "strong signal gives 10 points/sec");
+  check(rateForRssi(-40) == 10, "-40 dBm still counts as close");
   check(rateForRssi(-41) == 0, "just outside close range gives no points");
   check(rateForRssi(-68) == 0, "medium range gives no points");
   check(rateForRssi(-69) == 0, "far range gives no points");
@@ -85,7 +85,7 @@ void testExposure() {
   peerReset(peer);
   peerRecord(peer, macB, makeMsg(MSG_BEACON, 1, STATUS_INFECTED), -35, 1000, true);
 
-  check(exposureRate(peer, 1100) == 5, "fresh, close infected peer adds points");
+  check(exposureRate(peer, 1100) == 10, "fresh, close infected peer adds points");
   check(exposureRate(peer, 2501) == 0, "stale infected peer adds no points");
 
   peerRecord(peer, macB, makeMsg(MSG_BEACON, 2, STATUS_HEALTHY), -35, 2600, true);
