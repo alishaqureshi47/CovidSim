@@ -360,6 +360,23 @@ void printStatus(uint32_t now) {
   }
 }
 
+void updateLed(uint32_t now) {
+  LedPattern p = choosePattern(phase, myStatus, other, now);
+  digitalWrite(LED_PIN, ledOnAt(p, now) ? HIGH : LOW);
+}
+
+void checkButton(uint32_t now) { // BOOT button: instant infection during play (for testing)
+  int reading = digitalRead(BUTTON_PIN); // LOW when pressed
+  if (reading != lastButton && now - lastButtonChangeMs > 50) {
+    lastButtonChangeMs = now;
+    lastButton = reading;
+    if (reading == LOW && phase == PHASE_PLAYING && myStatus == STATUS_HEALTHY) {
+      Serial.println("(button) forcing infection");
+      becomeInfected(now);
+    }
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   pinMode(LED_PIN, OUTPUT);
@@ -403,6 +420,8 @@ void loop() {
     broadcastMsg(out);
   }
   updatePhase(now);
+  checkButton(now);
+  updateLed(now);
   if (now - lastPrintMs >= PRINT_MS) {
     lastPrintMs = now;
     printStatus(now);
