@@ -143,7 +143,7 @@ void beginRound(uint32_t now) { //coordinator only
   sendReliable(m, now);
 }
 
-void gameOver(uint8_t result, uint32_t now) {
+void gameOver(uint8_t result, uint32_t now) { //both boards run when round ends
   phase = PHASE_GAME_OVER;
   gameOverUntilMs = now + GAME_OVER_MS;
   if (result == RESULT_INFECTED_WIN) {
@@ -162,37 +162,85 @@ void endRound(uint8_t result, uint32_t now) {
   gameOver(result, now);
 }
 
-void becomeInfected(uint32_t now) {
+void becomeInfected(uint32_t now) {//exposure hit 100
   myStatus = STATUS_INFECTED;
   exposure = INFECTION_THRESHOLD;
   Serial.println("*** I've been INFECTED ***");
-  if (!iAmCoord) { 
+  if (!iAmCoord) { //coordinator doesn't need to tell itself, checkEnd sends END right away
     Msg m = makeMsg(MSG_INFECTED);
     sendReliable(m, now);
   }
 }
 
 void checkEnd(uint32_t now) {
-  if (myStatus == STATUS_INFECTED && other.status == STATUS_INFECTED) { 
+  if (myStatus == STATUS_INFECTED && other.status == STATUS_INFECTED) { //nobody healthy left
     endRound(RESULT_INFECTED_WIN, now);
   } else if (reached(now, roundEndMs)) {
     endRound(RESULT_HEALTHY_WIN, now);
   }
 }
 
+void pauseGame(uint32_t now) { //lost other board for 10 s
+  savedRemainingMs = timeLeft(now); //freeze timer (read before changing phase)
+  phase = PHASE_PAUSED;
+  pausedSinceMs = now;
+  Serial.println("=== lost the other board, game PAUSED ===");
+}
+
+void resumeGame(uint32_t now) { //heard other board again
+  roundEndMs = now + savedRemainingMs;
+  if (savedRemainingMs > ROUND_MS) { //paused during head start
+    phase = PHASE_COUNTDOWN;
+  } else {
+    phase = PHASE_PLAYING;
+  }
+  lastExposureTickMs = now; //don't count paused time as exposure
+  Serial.println("=== reconnected, game RESUMED ===");
+}
+
+void sendStatus(uint32_t now) { //other board rebooted mid-round, send it the game state
+  if (sender.hasPending(MSG_STATUS)) { //alr sending one (HELLOs come every 500 ms)
+    return;
+  }
+  Msg m = makeMsg(MSG_STATUS);
+  m.timeLeftMs = timeLeft(now);
+  m.yourStatus = other.status;
+  m.yourExposure = other.exposure;
+  sendReliable(m, now);
+  Serial.println("other board rebooted, sending it the game state");
+}
+
+void restoreFromStatus(const Msg &m, uint32_t now) {
+  currentSession = m.sessionId;
+  currentRound = m.round;
+  iAmCoord = macLess(myMac, other.mac);
+  myStatus = m.yourStatus;
+  exposure = m.yourExposure;
+  other.status = m.status;
+  other.exposure = m.exposure;
+  roundEndMs = now + m.timeLeftMs;
+  if (m.timeLeftMs > ROUND_MS) {
+    phase = PHASE_COUNTDOWN;
+  } else {
+    phase = PHASE_PLAYING;
+  }
+  lastExposureTickMs = now;
+  Serial.printf("=== rejoined round %u with exposure %.0f ===\n", currentRound, exposure);
+}
+
 void handlePacket(const RxItem &item, uint32_t now) {
-  if (other.known && !macEqual(item.mac, other.mac)) { 
+  if (other.known && !macEqual(item.mac, other.mac)) {
     return;
   }
   const Msg &m = item.msg;
-  if (m.type == MSG_START || m.type == MSG_INFECTED || m.type == MSG_END) {
+  if (m.type == MSG_START || m.type == MSG_STATUS || m.type == MSG_INFECTED || m.type == MSG_END) {
     sendAck(m.seq);
   }
   if (m.type == MSG_ACK) {
     sender.onAck(m.ackSeq);
   }
   bool wasKnown = other.known;
-  bool sameSession = (m.sessionId == currentSession); 
+  bool sameSession = (m.sessionId == currentSession); //only trust status from curr session
   peerRecord(other, item.mac, m, item.rssi, now, sameSession);
   if (!wasKnown) {
     Serial.print("found the other player: ");
@@ -201,16 +249,24 @@ void handlePacket(const RxItem &item, uint32_t now) {
   }
   bool inRound = (phase == PHASE_COUNTDOWN || phase == PHASE_PLAYING || phase == PHASE_PAUSED);
   if (m.type == MSG_START) {
-    if ((phase == PHASE_SEARCHING || phase == PHASE_GAME_OVER) && !sameSession) { 
+    if ((phase == PHASE_SEARCHING || phase == PHASE_GAME_OVER) && !sameSession) { //new round (duplicates ignored)
       iAmCoord = false;
       startRound(m.sessionId, m.round, m.yourStatus == STATUS_INFECTED, m.timeLeftMs, now);
     }
+  } else if (m.type == MSG_STATUS) {
+    if (phase == PHASE_SEARCHING) { //only if we're not alr back in round
+      restoreFromStatus(m, now);
+    }
+  } else if (m.type == MSG_HELLO) {
+    if (inRound) {
+      sendStatus(now);
+    }
   } else if (m.type == MSG_INFECTED) {
     if (sameSession) {
-      Serial.println("the other player got INFECTED"); 
+      Serial.println("the other player got INFECTED");
     }
   } else if (m.type == MSG_END) {
-    if (sameSession && inRound) { 
+    if (sameSession && inRound) {
       gameOver(m.result, now);
     }
   } else if (m.type == MSG_BEACON) {
@@ -232,40 +288,52 @@ void sendBeacon(uint32_t now) { // HELLO when not in a game, BEACON during one
 void updatePhase(uint32_t now) {
   if (phase == PHASE_SEARCHING) {
     bool ready = peerFresh(other, now) && other.session == 0 && reached(now, searchingSinceMs + DISCOVERY_MS);
-    if (ready && macLess(myMac, other.mac)) { 
+    if (ready && macLess(myMac, other.mac)) { //lower mac is coord
       iAmCoord = true;
       currentRound = 0;
       Serial.println("I'm the coordinator");
       beginRound(now);
-    } 
+    }
   } else if (phase == PHASE_COUNTDOWN) {
-    if (reached(now, roundEndMs - ROUND_MS)) {
+    if (!peerConnected(other, now)) { //silent for 10s
+      pauseGame(now);
+    } else if (reached(now, roundEndMs - ROUND_MS)) { //head start over
       phase = PHASE_PLAYING;
       lastExposureTickMs = now;
       Serial.println("=== GO! exposure is on ===");
     }
   } else if (phase == PHASE_PLAYING) {
+    if (!peerConnected(other, now)) { //silent for 10s
+      pauseGame(now);
+      return;
+    }
     if (myStatus == STATUS_HEALTHY && reached(now, lastExposureTickMs + EXPOSURE_TICK_MS)) {
       uint32_t dt = now - lastExposureTickMs;
       lastExposureTickMs = now;
-      exposure = exposure + exposureRate(other, now) * (dt / 1000.0f); 
+      exposure = exposure + exposureRate(other, now) * (dt / 1000.0f);
       if (exposure >= INFECTION_THRESHOLD) {
         becomeInfected(now);
       }
     }
     if (iAmCoord) {
       checkEnd(now);
-    } else if (reached(now, roundEndMs + END_GRACE_MS)) {
+    } else if (reached(now, roundEndMs + END_GRACE_MS)) { //time's up and END never arrived
       Serial.println("no END from coordinator");
+      gameOver(RESULT_NONE, now);
+    }
+  } else if (phase == PHASE_PAUSED) {
+    if (peerFresh(other, now) && other.session == currentSession) { //back and still in our round
+      resumeGame(now);
+    } else if (reached(now, pausedSinceMs + RECONNECT_MS)) { //gone 30 more secs
       gameOver(RESULT_NONE, now);
     }
   } else if (phase == PHASE_GAME_OVER) {
     if (reached(now, gameOverUntilMs)) {
       if (iAmCoord && peerConnected(other, now)) {
-        currentRound = currentRound + 1; // roles switch
+        currentRound = currentRound + 1; //roles switch
         beginRound(now);
       } else {
-        enterSearching(now); 
+        enterSearching(now); //wait for next START
       }
     }
   }

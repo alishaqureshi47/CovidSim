@@ -16,6 +16,7 @@ const uint32_t HEAD_START_MS = 10000; //Patient Zero's head start, no exposure
 const uint32_t ROUND_MS = 120000;     //120s of play after head start
 const uint32_t GAME_OVER_MS = 8000; // show game-over blinks for 8 s before the next round
 const uint32_t END_GRACE_MS = 3000; // end the round ourselves if END doesn't arrive 3 s after time's up
+const uint32_t RECONNECT_MS = 30000; //end w/ no winner if still paused after 30s
 
 const int MAX_PENDING = 3;
 const int MAX_SENDS = 10; //give up after this many txns
