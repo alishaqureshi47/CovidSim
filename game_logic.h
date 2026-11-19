@@ -2,31 +2,36 @@
 #include <stdint.h>
 #include "protocol.h"
 
-const int RSSI_CLOSE = -40;                // boards nearly touching
-const int RSSI_MEDIUM = -68;               // medium range, LED warning only
-const int RATE_CLOSE = 5;                  // exposure points per second when close
-const int RATE_MEDIUM = 0;                 // only close contact infects
+const int RSSI_CLOSE = -40;
+const int RSSI_MEDIUM = -68;
+const int RATE_CLOSE = 5;
+const int RATE_MEDIUM = 0;
 const float INFECTION_THRESHOLD = 100.0f;
-const int RSSI_HISTORY = 5;                // median over  last 5 packets
+const int RSSI_HISTORY = 5; //median over last 5 packets
 
-const uint32_t FRESH_MS = 1500;            // other player only counts for exposure if heard within 1.5 s
-const uint32_t DISCONNECT_MS = 10000;      // disconnected after 10 s of silence
+const uint32_t FRESH_MS = 1500;
+const uint32_t DISCONNECT_MS = 10000; //disconnect after 10s silence
+
+const int MAX_PENDING = 3;
+const int MAX_SENDS = 10; //give up after this many txns
+const uint32_t RETRY_BASE_MS = 100; //first retry aftre 100ms
+const uint32_t RETRY_MAX_MS = 800;
 
 enum Phase {
   PHASE_SEARCHING,
-  PHASE_COUNTDOWN,              
+  PHASE_COUNTDOWN,
   PHASE_PLAYING,
-  PHASE_PAUSED,                          
+  PHASE_PAUSED,
   PHASE_GAME_OVER
 };
 
-struct Peer {                              // everything we know about the other player
+struct Peer { //everything we know ab other player
   bool known;
   uint8_t mac[6];
   uint8_t status;
-  uint8_t exposure;                        // kept so we can restore it if they reboot
-  uint32_t session;                        // session from their latest packet (0 = not in a game)
-  int rssiHist[RSSI_HISTORY];              // circular buffer
+  uint8_t exposure;
+  uint32_t session;
+  int rssiHist[RSSI_HISTORY];
   int rssiCount;
   int rssiNext;
   uint32_t lastHeardMs;
@@ -38,7 +43,28 @@ int peerMedianRssi(const Peer &p);
 bool peerFresh(const Peer &p, uint32_t nowMs);
 bool peerConnected(const Peer &p, uint32_t nowMs);
 
+struct Pending {     
+  bool active;
+  Msg msg;                                
+  int sends;
+  uint32_t nextSendMs;
+  uint32_t backoffMs;
+};
+
+class ReliableSender { //ACK + retry for START, STATUS, INFECTED, & END
+public:
+  Pending slots[MAX_PENDING];
+  uint32_t retransmissions;
+  uint32_t gaveUp;        
+  ReliableSender();
+  bool add(const Msg &m, uint32_t nowMs); //flase if every slot busy
+  void onAck(uint32_t ackSeq);
+  bool nextToSend(uint32_t nowMs, Msg &out); //true if out should be broadcast now
+  bool hasPending(uint8_t type) const;
+  int activeCount() const;
+};
+
 bool macEqual(const uint8_t a[6], const uint8_t b[6]);
-bool macLess(const uint8_t a[6], const uint8_t b[6]);   // lower MAC = coordinator
+bool macLess(const uint8_t a[6], const uint8_t b[6]);   //lower MAC=coordinator
 int rateForRssi(int rssi);
 int exposureRate(const Peer &other, uint32_t nowMs);

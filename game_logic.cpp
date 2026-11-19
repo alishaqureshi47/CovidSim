@@ -10,7 +10,7 @@ bool macEqual(const uint8_t a[6], const uint8_t b[6]) {
   return true;
 }
 
-bool macLess(const uint8_t a[6], const uint8_t b[6]) {   // compares byte by byte, first byte first
+bool macLess(const uint8_t a[6], const uint8_t b[6]) {   //compares byte by byte, first byte first
   for (int i = 0; i < 6; i++) {
     if (a[i] < b[i]) {
       return true;
@@ -19,7 +19,7 @@ bool macLess(const uint8_t a[6], const uint8_t b[6]) {   // compares byte by byt
       return false;
     }
   }
-  return false;                            // equal
+  return false; //equal
 }
 
 void peerReset(Peer &p) {
@@ -33,7 +33,7 @@ void peerReset(Peer &p) {
 }
 
 void peerRecord(Peer &p, const uint8_t mac[6], const Msg &m, int rssi, uint32_t nowMs, bool takeState) {
-  if (!p.known) {                          // first packet from them
+  if (!p.known) {  // first packet from them
     p.known = true;
     memcpy(p.mac, mac, 6);
   }
@@ -44,7 +44,7 @@ void peerRecord(Peer &p, const uint8_t mac[6], const Msg &m, int rssi, uint32_t 
   if (p.rssiCount < RSSI_HISTORY) {
     p.rssiCount = p.rssiCount + 1;
   }
-  if (takeState) {                         // only trust status from our current session
+  if (takeState) { // only trust status from our current session
     p.status = m.status;
     p.exposure = m.exposure;
   }
@@ -52,13 +52,13 @@ void peerRecord(Peer &p, const uint8_t mac[6], const Msg &m, int rssi, uint32_t 
 
 int peerMedianRssi(const Peer &p) {
   if (p.rssiCount == 0) {
-    return -127;                           // no readings counts as far
+    return -127;  //no readings counts as far
   }
   int sorted[RSSI_HISTORY];
   for (int i = 0; i < p.rssiCount; i++) {
     sorted[i] = p.rssiHist[i];
   }
-  for (int i = 1; i < p.rssiCount; i++) {  // insertion sort
+  for (int i = 1; i < p.rssiCount; i++) { //insertion sort
     int key = sorted[i];
     int j = i - 1;
     while (j >= 0 && sorted[j] > key) {
@@ -75,7 +75,7 @@ int peerMedianRssi(const Peer &p) {
 }
 
 bool peerFresh(const Peer &p, uint32_t nowMs) {
-  return p.known && (nowMs - p.lastHeardMs <= FRESH_MS);   // unsigned subtraction handles millis() wraparound
+  return p.known && (nowMs - p.lastHeardMs <= FRESH_MS);   //unsigned subtraction handles millis() wraparound
 }
 
 bool peerConnected(const Peer &p, uint32_t nowMs) {
@@ -92,12 +92,91 @@ int rateForRssi(int rssi) {
   return 0;
 }
 
-int exposureRate(const Peer &other, uint32_t nowMs) {     // points per second I'm getting right now
+int exposureRate(const Peer &other, uint32_t nowMs) { //points per second I'm getting right now
   if (other.status != STATUS_INFECTED) {
     return 0;
   }
-  if (!peerFresh(other, nowMs)) {          // stale, counts for nothing
+  if (!peerFresh(other, nowMs)) { //stale, counts for nothing
     return 0;
   }
   return rateForRssi(peerMedianRssi(other));
+}
+
+ReliableSender::ReliableSender() {
+  retransmissions = 0;
+  gaveUp = 0;
+  for (int s = 0; s < MAX_PENDING; s++) {
+    slots[s].active = false;
+  }
+}
+
+bool ReliableSender::add(const Msg &m, uint32_t nowMs) {
+  for (int s = 0; s < MAX_PENDING; s++) {
+    if (slots[s].active) {
+      continue;
+    }
+    slots[s].active = true;
+    slots[s].msg = m;
+    slots[s].sends = 0;
+    slots[s].nextSendMs = nowMs;           // send right away
+    slots[s].backoffMs = RETRY_BASE_MS;
+    return true;
+  }
+  return false;                            // every slot was busy
+}
+
+void ReliableSender::onAck(uint32_t ackSeq) {
+  for (int s = 0; s < MAX_PENDING; s++) {
+    if (slots[s].active && slots[s].msg.seq == ackSeq) {
+      slots[s].active = false;
+    }
+  }
+}
+
+bool ReliableSender::nextToSend(uint32_t nowMs, Msg &out) {
+  for (int s = 0; s < MAX_PENDING; s++) {
+    Pending &p = slots[s];
+    if (!p.active) {
+      continue;
+    }
+    if ((int32_t)(nowMs - p.nextSendMs) < 0) {   // not time yet (signed compare handles wraparound)
+      continue;
+    }
+    if (p.sends >= MAX_SENDS) {            // tried enough, give up
+      p.active = false;
+      gaveUp = gaveUp + 1;
+      continue;
+    }
+    out = p.msg;
+    if (p.sends > 0) {                     // a resend, not the first send
+      retransmissions = retransmissions + 1;
+    }
+    p.sends = p.sends + 1;
+    p.nextSendMs = nowMs + p.backoffMs;
+    p.backoffMs = p.backoffMs * 2;         // exponential backoff
+    if (p.backoffMs > RETRY_MAX_MS) {
+      p.backoffMs = RETRY_MAX_MS;
+    }
+    return true;
+  }
+  return false;
+}
+
+bool ReliableSender::hasPending(uint8_t type) const {
+  for (int s = 0; s < MAX_PENDING; s++) {
+    if (slots[s].active && slots[s].msg.type == type) {
+      return true;
+    }
+  }
+  return false;
+}
+
+int ReliableSender::activeCount() const {
+  int n = 0;
+  for (int s = 0; s < MAX_PENDING; s++) {
+    if (slots[s].active) {
+      n = n + 1;
+    }
+  }
+  return n;
 }

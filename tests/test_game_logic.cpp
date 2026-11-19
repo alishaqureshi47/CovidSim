@@ -92,11 +92,61 @@ void testExposure() {
   check(exposureRate(peer, 2700) == 0, "fresh, close healthy peer adds no points");
 }
 
+void testReliableSender() {
+  ReliableSender sender;
+  Msg msg = makeMsg(MSG_INFECTED, 42, STATUS_INFECTED);
+  sender.add(msg, 0);
+  Msg out;
+
+  check(sender.nextToSend(0, out) && out.seq == 42, "first send goes out immediately");
+  check(!sender.nextToSend(0, out), "nothing more due right after sending");
+  check(!sender.nextToSend(99, out), "no retry before 100 ms");
+  check(sender.nextToSend(100, out), "retry at 100 ms");
+  check(!sender.nextToSend(299, out), "backoff doubled: no retry before 300 ms");
+  check(sender.nextToSend(300, out), "retry at 300 ms");
+  check(sender.retransmissions == 2, "two retransmissions counted");
+  check(sender.hasPending(MSG_INFECTED) && !sender.hasPending(MSG_END),
+        "hasPending finds the right message type");
+
+  sender.onAck(41);
+  check(sender.activeCount() == 1, "ACK for a different message doesn't count");
+  sender.onAck(42);
+  check(sender.activeCount() == 0 && !sender.nextToSend(5000, out),
+        "stops resending once ACKed");
+
+  ReliableSender noAck;
+  noAck.add(msg, 0);
+  int sends = 0;
+  for (uint32_t ms = 0; ms < 20000; ms += 10) {
+    if (noAck.nextToSend(ms, out)) {
+      sends++;
+    }
+  }
+  check(sends == MAX_SENDS, "sends exactly MAX_SENDS times with no ACK");
+  check(noAck.gaveUp == 1 && noAck.activeCount() == 0, "gives up and frees the slot");
+
+  ReliableSender two;
+  two.add(makeMsg(MSG_START, 1, STATUS_INFECTED), 0);
+  two.add(makeMsg(MSG_END, 2, STATUS_INFECTED), 0);
+  two.onAck(2);
+  check(two.hasPending(MSG_START) && !two.hasPending(MSG_END),
+        "an ACK only clears its own message");
+
+  ReliableSender full;
+  for (int i = 0; i < MAX_PENDING; i++) {
+    full.add(makeMsg(MSG_STATUS, 100 + i, STATUS_HEALTHY), 0);
+  }
+  check(!full.add(makeMsg(MSG_STATUS, 200, STATUS_HEALTHY), 0),
+        "a full queue rejects a new message");
+}
+
+
 int main() {
   testMacComparison();
   testMedianRssi();
   testPeerTracking();
   testExposure();
+  testReliableSender();
 
   printf("\n%d failure(s)\n", failures);
   return failures == 0 ? 0 : 1;
