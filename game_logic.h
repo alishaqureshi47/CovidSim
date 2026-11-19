@@ -25,6 +25,18 @@ enum Phase {
   PHASE_GAME_OVER
 };
 
+enum LedPattern {
+  LED_SLOW, // searching
+  LED_SINGLE, // healthy, infected player far
+  LED_DOUBLE, // healthy, infected player at medium range
+  LED_RAPID, // healthy, infected player close
+  LED_SOLID, // infected, healthy player far
+  LED_INF_MEDIUM, // infected, healthy player at medium range
+  LED_INF_CLOSE, // infected, healthy player close
+  LED_TRIPLE, // paused
+  LED_FIVE  // game over
+};
+
 struct Peer { //everything we know ab other player
   bool known;
   uint8_t mac[6];
@@ -68,3 +80,8 @@ bool macEqual(const uint8_t a[6], const uint8_t b[6]);
 bool macLess(const uint8_t a[6], const uint8_t b[6]);   //lower MAC=coordinator
 int rateForRssi(int rssi);
 int exposureRate(const Peer &other, uint32_t nowMs);
+
+LedPattern choosePattern(Phase phase, uint8_t myStatus, const Peer &other, uint32_t nowMs);
+bool ledOnAt(LedPattern p, uint32_t nowMs);  
+const char *zoneName(int rssi);
+const char *phaseName(Phase p);

@@ -180,3 +180,86 @@ int ReliableSender::activeCount() const {
   }
   return n;
 }
+
+LedPattern choosePattern(Phase phase, uint8_t myStatus, const Peer &other, uint32_t nowMs) {
+  if (phase == PHASE_SEARCHING) {
+    return LED_SLOW;
+  }
+  if (phase == PHASE_GAME_OVER) {
+    return LED_FIVE;
+  }
+  if (phase == PHASE_PAUSED) {
+    return LED_TRIPLE;
+  }
+  int rssi = -127;                         // not heard recently counts as far
+  if (peerFresh(other, nowMs)) {
+    rssi = peerMedianRssi(other);
+  }
+  if (myStatus == STATUS_INFECTED) {    
+    if (other.status == STATUS_HEALTHY && rssi >= RSSI_CLOSE) {
+      return LED_INF_CLOSE;
+    }
+    if (other.status == STATUS_HEALTHY && rssi >= RSSI_MEDIUM) {
+      return LED_INF_MEDIUM;
+    }
+    return LED_SOLID;
+  }
+  if (other.status == STATUS_INFECTED && rssi >= RSSI_CLOSE) { // healthy: LED warns about the infected player
+    return LED_RAPID;
+  }
+  if (other.status == STATUS_INFECTED && rssi >= RSSI_MEDIUM) {
+    return LED_DOUBLE;
+  }
+  return LED_SINGLE;
+}
+
+bool ledOnAt(LedPattern p, uint32_t nowMs) {  
+  uint32_t t = nowMs % 2000;
+  switch (p) {
+    case LED_SLOW:
+      return t < 1000;
+    case LED_SINGLE:
+      return t < 100;
+    case LED_DOUBLE:
+      return t < 100 || (t >= 200 && t < 300);
+    case LED_RAPID:
+      return (nowMs % 200) < 100;
+    case LED_SOLID:
+      return true;
+    case LED_INF_MEDIUM:
+      return !(t < 100 || (t >= 200 && t < 300));   // double blink flipped: two dark gaps
+    case LED_INF_CLOSE:
+      return (nowMs % 300) >= 60;     
+    case LED_TRIPLE:
+      return t < 500 && (t % 200) < 100;
+    case LED_FIVE:
+      return t < 800 && (t % 160) < 80;
+  }
+  return false;
+}
+
+const char *zoneName(int rssi) {
+  if (rssi >= RSSI_CLOSE) {
+    return "close";
+  }
+  if (rssi >= RSSI_MEDIUM) {
+    return "medium";
+  }
+  return "far";
+}
+
+const char *phaseName(Phase p) {
+  switch (p) {
+    case PHASE_SEARCHING:
+      return "SEARCHING";
+    case PHASE_COUNTDOWN:
+      return "COUNTDOWN";
+    case PHASE_PLAYING:
+      return "PLAYING";
+    case PHASE_PAUSED:
+      return "PAUSED";
+    case PHASE_GAME_OVER:
+      return "GAME OVER";
+  }
+  return "?";
+}

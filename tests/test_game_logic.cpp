@@ -140,6 +140,61 @@ void testReliableSender() {
         "a full queue rejects a new message");
 }
 
+int countBlinks(LedPattern p) {
+  int count = 0;
+  bool wasOn = false;
+  for (uint32_t ms = 0; ms < 2000; ms++) {
+    bool on = ledOnAt(p, ms);
+    if (on && !wasOn) {
+      count++;
+    }
+    wasOn = on;
+  }
+  return count;
+}
+
+void testLedPatterns() {
+  Peer peer;
+  peerReset(peer);
+  check(choosePattern(PHASE_SEARCHING, STATUS_HEALTHY, peer, 0) == LED_SLOW, "searching = slow blink");
+  check(choosePattern(PHASE_PAUSED, STATUS_HEALTHY, peer, 0) == LED_TRIPLE, "paused = three blinks");
+  check(choosePattern(PHASE_GAME_OVER, STATUS_HEALTHY, peer, 0) == LED_FIVE, "game over = five blinks");
+
+  // Healthy player: LED warns about the infected player.
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 1, STATUS_INFECTED), -35, 0, true);
+  check(choosePattern(PHASE_PLAYING, STATUS_HEALTHY, peer, 100) == LED_RAPID,
+        "healthy, infected player close = rapid blink");
+  check(choosePattern(PHASE_PLAYING, STATUS_HEALTHY, peer, 5000) == LED_SINGLE,
+        "healthy, infected player not heard recently = single blink");
+
+  peerReset(peer);
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 1, STATUS_INFECTED), -60, 0, true);
+  check(choosePattern(PHASE_PLAYING, STATUS_HEALTHY, peer, 100) == LED_DOUBLE,
+        "healthy, infected player at medium range = double blink");
+
+  // Infected player: LED tracks the healthy player
+  peerReset(peer);
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 1, STATUS_HEALTHY), -35, 0, true);
+  check(choosePattern(PHASE_PLAYING, STATUS_INFECTED, peer, 100) == LED_INF_CLOSE,
+        "infected, healthy player close = fast flicker");
+
+  peerReset(peer);
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 1, STATUS_HEALTHY), -60, 0, true);
+  check(choosePattern(PHASE_PLAYING, STATUS_INFECTED, peer, 100) == LED_INF_MEDIUM,
+        "infected, healthy player at medium range = two dark gaps");
+
+  peerReset(peer);
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 1, STATUS_HEALTHY), -80, 0, true);
+  check(choosePattern(PHASE_PLAYING, STATUS_INFECTED, peer, 100) == LED_SOLID,
+        "infected, healthy player far = solid");
+
+  // Blink counts match the spec #yay
+  check(countBlinks(LED_SINGLE) == 1, "single blink pattern blinks once");
+  check(countBlinks(LED_DOUBLE) == 2, "double blink pattern blinks twice");
+  check(countBlinks(LED_TRIPLE) == 3, "paused pattern blinks 3 times");
+  check(countBlinks(LED_FIVE) == 5, "game over pattern blinks 5 times");
+  check(ledOnAt(LED_SOLID, 0) && ledOnAt(LED_SOLID, 1999), "solid is always on");
+}
 
 int main() {
   testMacComparison();
@@ -147,6 +202,7 @@ int main() {
   testPeerTracking();
   testExposure();
   testReliableSender();
+  testLedPatterns();
 
   printf("\n%d failure(s)\n", failures);
   return failures == 0 ? 0 : 1;
