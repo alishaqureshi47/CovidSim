@@ -327,20 +327,28 @@ void updatePhase(uint32_t now) {
 }
 
 void printStatus(uint32_t now) {
-  Serial.printf("[%s] me: %s%s exposure=%.0f rate=%d pts/s | time left=%lus | resends=%lu gave up=%lu\n",
+  Serial.printf("[%s] me: %s%s",
                 phaseName(phase),
                 myStatus == STATUS_INFECTED ? "INFECTED" : "healthy",
-                iAmCoord ? " (coordinator)" : "",
-                exposure,
-                exposureRate(other, now),
+                iAmCoord ? " (coordinator)" : "");
+  if (myStatus == STATUS_HEALTHY || exposure > 0) { // Patient Zero never has exposure, so skip it
+    Serial.printf(" exposure=%.0f", exposure);
+  }
+  if (myStatus == STATUS_HEALTHY) {
+    bool beingInfected = (phase == PHASE_PLAYING && exposureRate(other, now) > 0);
+    Serial.printf(" being infected: %s", beingInfected ? "yes" : "no");
+  }
+  Serial.printf(" | time left=%lus | resends=%lu gave up=%lu\n",
                 (unsigned long)(timeLeft(now) / 1000),
                 (unsigned long)sender.retransmissions,
                 (unsigned long)sender.gaveUp);
   if (other.known) {
     int med = peerMedianRssi(other);
-    Serial.printf("          other: %s exposure=%u rssi=%d (%s) %s\n",
-                  other.status == STATUS_INFECTED ? "INFECTED" : "healthy",
-                  other.exposure,
+    Serial.printf("          other: %s", other.status == STATUS_INFECTED ? "INFECTED" : "healthy");
+    if (other.status == STATUS_HEALTHY || other.exposure > 0) {
+      Serial.printf(" exposure=%u", other.exposure);
+    }
+    Serial.printf(" rssi=%d (%s) %s\n",
                   med,
                   zoneName(med),
                   peerConnected(other, now) ? "connected" : "DISCONNECTED");
