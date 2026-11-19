@@ -1,0 +1,103 @@
+#include <stdio.h>
+#include "game_logic.h"
+
+const uint8_t macA[6] = {0xA0, 0xB7, 0x65, 0x07, 0x2A, 0x94}; // Laura's ESP32
+const uint8_t macB[6] = {0xA0, 0xB7, 0x65, 0x07, 0x5C, 0x74}; // Alisha's ESP32
+
+int failures = 0;
+
+void check(bool passed, const char *name) {
+  if (passed) {
+    printf("PASS  %s\n", name);
+  } else {
+    printf("FAIL  %s\n", name);
+    failures++;
+  }
+}
+
+Msg makeMsg(uint8_t type, uint32_t seq, uint8_t status,
+            uint32_t session = 7) {
+  Msg msg = {};
+  msg.magic = MSG_MAGIC;
+  msg.type = type;
+  msg.seq = seq;
+  msg.status = status;
+  msg.sessionId = session;
+  return msg;
+}
+
+void testMacComparison() {
+  check(macLess(macA, macB), "Laura's MAC sorts before Alisha's");
+  check(!macLess(macB, macA), "Alisha's MAC does not sort before Laura's");
+  check(!macLess(macA, macA), "a MAC does not sort before itself");
+  check(macEqual(macA, macA) && !macEqual(macA, macB),
+        "MAC comparison distinguishes the two boards");
+}
+
+void testMedianRssi() {
+  Peer peer;
+  peerReset(peer);
+  check(peerMedianRssi(peer) == -127, "no RSSI readings");
+
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 1, STATUS_INFECTED), -60, 0, true);
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 2, STATUS_INFECTED), -90, 100, true);
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 3, STATUS_INFECTED), -55, 200, true);
+
+  check(peerMedianRssi(peer) == -60, "a weak outlier doesn't skew the median");
+  check(peer.known && macEqual(peer.mac, macB), "remembers the sender's MAC");
+
+  // Fill the buffer so none of the first three readings remain.
+  for (int i = 0; i < RSSI_HISTORY; i++) {
+    peerRecord(peer, macB, makeMsg(MSG_BEACON, 4 + i, STATUS_INFECTED),
+               -70, 300 + i, true);
+  }
+
+  check(peerMedianRssi(peer) == -70, "old readings roll out of the buffer");
+}
+
+void testPeerTracking() {
+  Peer peer;
+  peerReset(peer);
+  check(!peerFresh(peer, 0) && !peerConnected(peer, 0),
+        "an unknown peer is neither fresh nor connected");
+
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 1, STATUS_INFECTED), -35, 1000, true);
+
+  check(peerFresh(peer, 2500), "fresh at exactly 1.5 seconds");
+  check(!peerFresh(peer, 2501), "stale after 1.5 seconds");
+  check(peerConnected(peer, 11000), "connected at exactly 10 seconds");
+  check(!peerConnected(peer, 11001), "disconnected after 10 seconds");
+
+  // A rebooted board can announce itself without overwriting its game status.
+  peerRecord(peer, macB, makeMsg(MSG_HELLO, 1, STATUS_HEALTHY, 0), -35, 12000, false);
+  check(peer.session == 0, "HELLO reports the peer is out of the session");
+  check(peer.status == STATUS_INFECTED, "HELLO doesn't erase infection");
+}
+
+void testExposure() {
+  check(rateForRssi(-35) == 5, "strong signal gives 5 points/sec");
+  check(rateForRssi(-40) == 5, "-40 dBm still counts as close");
+  check(rateForRssi(-41) == 0, "just outside close range gives no points");
+  check(rateForRssi(-68) == 0, "medium range gives no points");
+  check(rateForRssi(-69) == 0, "far range gives no points");
+
+  Peer peer;
+  peerReset(peer);
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 1, STATUS_INFECTED), -35, 1000, true);
+
+  check(exposureRate(peer, 1100) == 5, "fresh, close infected peer adds points");
+  check(exposureRate(peer, 2501) == 0, "stale infected peer adds no points");
+
+  peerRecord(peer, macB, makeMsg(MSG_BEACON, 2, STATUS_HEALTHY), -35, 2600, true);
+  check(exposureRate(peer, 2700) == 0, "fresh, close healthy peer adds no points");
+}
+
+int main() {
+  testMacComparison();
+  testMedianRssi();
+  testPeerTracking();
+  testExposure();
+
+  printf("\n%d failure(s)\n", failures);
+  return failures == 0 ? 0 : 1;
+}
