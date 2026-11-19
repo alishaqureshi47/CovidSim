@@ -14,7 +14,6 @@ const uint32_t DISCONNECT_MS = 10000; //disconnect after 10s silence
 const uint32_t DISCOVERY_MS = 2000;   //wait 2s after finding other board before starting
 const uint32_t HEAD_START_MS = 10000; //Patient Zero's head start, no exposure
 const uint32_t ROUND_MS = 120000;     //120s of play after head start
-const uint32_t GAME_OVER_MS = 8000; // show game-over blinks for 8 s before the next round
 const uint32_t END_GRACE_MS = 3000; // end the round ourselves if END doesn't arrive 3 s after time's up
 const uint32_t RECONNECT_MS = 30000; //end w/ no winner if still paused after 30s
 
@@ -61,9 +60,9 @@ int peerMedianRssi(const Peer &p);
 bool peerFresh(const Peer &p, uint32_t nowMs);
 bool peerConnected(const Peer &p, uint32_t nowMs);
 
-struct Pending {     
+struct Pending {
   bool active;
-  Msg msg;                                
+  Msg msg;
   int sends;
   uint32_t nextSendMs;
   uint32_t backoffMs;
@@ -73,7 +72,7 @@ class ReliableSender { //ACK + retry for START, STATUS, INFECTED, & END
 public:
   Pending slots[MAX_PENDING];
   uint32_t retransmissions;
-  uint32_t gaveUp;        
+  uint32_t gaveUp;
   ReliableSender();
   bool add(const Msg &m, uint32_t nowMs); //flase if every slot busy
   void onAck(uint32_t ackSeq);
@@ -88,6 +87,6 @@ int rateForRssi(int rssi);
 int exposureRate(const Peer &other, uint32_t nowMs);
 
 LedPattern choosePattern(Phase phase, uint8_t myStatus, const Peer &other, uint32_t nowMs);
-bool ledOnAt(LedPattern p, uint32_t nowMs);  
+bool ledOnAt(LedPattern p, uint32_t nowMs);
 const char *zoneName(int rssi);
 const char *phaseName(Phase p);
