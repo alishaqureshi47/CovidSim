@@ -43,7 +43,7 @@ During play, wear the board on your head. Pressing BOOT on the healthy player's 
 
 ## Gameplay
 
-- Patient Zero gets a 10 second head start, then the round lasts 120 seconds.
+- The healthy player gets a 10 second head start, then the round lasts 120 seconds.
 - Exposure only counts when the boards are nearly touching (RSSI ≥ -40 dBm), at 10 points per second.
 - The round ends when the healthy player reaches 100 points (Patient Zero wins) or the timer runs out (the healthy player wins).
 - If a board goes silent for 10 seconds, the game pauses. It resumes when the board comes back, or ends with no winner after 30 more seconds. A board that reboots mid-round gets the game state back from the other board.
