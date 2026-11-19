@@ -11,6 +11,9 @@ const int RSSI_HISTORY = 5; //median over last 5 packets
 
 const uint32_t FRESH_MS = 1500;
 const uint32_t DISCONNECT_MS = 10000; //disconnect after 10s silence
+const uint32_t DISCOVERY_MS = 2000;   //wait 2s after finding other board before starting
+const uint32_t HEAD_START_MS = 10000; //Patient Zero's head start, no exposure
+const uint32_t ROUND_MS = 120000;     //120s of play after head start
 
 const int MAX_PENDING = 3;
 const int MAX_SENDS = 10; //give up after this many txns
