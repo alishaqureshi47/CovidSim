@@ -14,6 +14,8 @@ const uint32_t DISCONNECT_MS = 10000; //disconnect after 10s silence
 const uint32_t DISCOVERY_MS = 2000;   //wait 2s after finding other board before starting
 const uint32_t HEAD_START_MS = 10000; //Patient Zero's head start, no exposure
 const uint32_t ROUND_MS = 120000;     //120s of play after head start
+const uint32_t GAME_OVER_MS = 8000; // show game-over blinks for 8 s before the next round
+const uint32_t END_GRACE_MS = 3000; // end the round ourselves if END doesn't arrive 3 s after time's up
 
 const int MAX_PENDING = 3;
 const int MAX_SENDS = 10; //give up after this many txns
