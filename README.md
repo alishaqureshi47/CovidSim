@@ -39,7 +39,7 @@ tests/
 4. Upload to both boards and open the Serial Monitor at 115200 baud.
 5. Power both boards on. They find each other, the board with the lower MAC address becomes the coordinator, and the first round starts.
 
-During play, wear the board on your head. Pressing BOOT on the healthy player's board infects them instantly (for testing).
+Pressing BOOT on the healthy player's board infects them instantly (for testing).
 
 ## Gameplay
 
