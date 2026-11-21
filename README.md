@@ -2,6 +2,8 @@
 
 CS60: Computer Networks Final Project
 
+**Presentation video:** https://youtu.be/nM8kAD4sNgw
+
 ## About
 
 COVID Tag is a two-player, real-world proximity game implemented using ESP32 microcontrollers. Inspired by the original Zombie Tag game, our project replaces traditional tagging with a COVID-inspired exposure system, where infection depends on how close players are to one another and how long they remain nearby.
